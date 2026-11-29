@@ -27,7 +27,14 @@
         <div class="breath__core"></div>
       </div>
       <p class="threshold__cue" id="breathCue" aria-live="polite">Breathe in</p>
-      <button class="threshold__skip" id="enterBtn" type="button">Enter</button>
+      <div class="threshold__choices">
+        <button class="threshold__sound" id="enterSound" type="button">
+          <span class="threshold__wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          Enter with sound
+        </button>
+        <button class="threshold__skip" id="enterBtn" type="button">Enter in silence</button>
+      </div>
+      <p class="threshold__hint">Tanpura, river and temple bells · best with headphones</p>
     </div>
   </div>
 
@@ -414,7 +421,14 @@
     <span class="breath-dot__label">breathe with us</span>
   </button>
 
+  <!-- ambient sound -->
+  <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="false" aria-label="Play ambient sound">
+    <span class="sound-toggle__label" id="soundLabel">Sound</span>
+    <span class="sound-toggle__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  </button>
+
   <script src="js/config.js"></script>
+  <script src="js/sound.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

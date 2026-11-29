@@ -37,7 +37,57 @@
     breathTimers.push(setTimeout(onDone, 9200));
   }
 
-  function enterSite() {
+  /* ─────────────── Ambient sound ─────────────── */
+  const Sound = window.HOYSound;
+  const soundToggle = $("#soundToggle");
+  const soundLabel = $("#soundLabel");
+  const prefs = {
+    get() { try { return localStorage.getItem("hoy-sound"); } catch { return null; } },
+    set(v) { try { localStorage.setItem("hoy-sound", v); } catch { /* ignore */ } },
+  };
+  function reflectSound() {
+    const playing = !!(Sound && Sound.isOn());
+    soundToggle.setAttribute("aria-pressed", String(playing));
+    soundToggle.setAttribute("aria-label", playing ? "Pause ambient sound" : "Play ambient sound");
+    soundLabel.textContent = playing ? "Sound on" : "Sound";
+  }
+  function startSound() {
+    if (!Sound) return;
+    Sound.start();
+    prefs.set("on");
+    updateScene();
+    reflectSound();
+  }
+  function stopSound() {
+    if (!Sound) return;
+    Sound.stop();
+    prefs.set("off");
+    reflectSound();
+  }
+  if (!Sound) { soundToggle.remove(); $("#enterSound").remove(); $(".threshold__hint").remove(); }
+  else {
+    soundToggle.addEventListener("click", () => (Sound.isOn() ? stopSound() : startSound()));
+  }
+  function showSoundToggle() {
+    if (!Sound) return;
+    soundToggle.classList.add("is-ready");
+    if (!Sound.isOn()) soundToggle.classList.add("is-hinting");
+  }
+  // Returning visitors who chose sound before: resume on their first interaction
+  // (browsers only allow audio after a click or key press).
+  function armSoundResume() {
+    if (!Sound || prefs.get() !== "on") return;
+    const go = (e) => {
+      if (e.target.closest && e.target.closest("#soundToggle")) return; // the toggle handles itself
+      startSound();
+      ["pointerdown", "keydown"].forEach((t) => window.removeEventListener(t, go, true));
+    };
+    ["pointerdown", "keydown"].forEach((t) => window.addEventListener(t, go, true));
+  }
+
+  function enterSite(withSound) {
+    if (withSound === true) startSound();
+    showSoundToggle();
     breathTimers.forEach(clearTimeout);
     threshold.classList.add("is-gone");
     threshold.setAttribute("aria-hidden", "true");
@@ -50,19 +100,28 @@
     threshold.classList.add("is-gone");
     threshold.setAttribute("aria-hidden", "true");
     $$(".hero .reveal").forEach((el) => el.classList.add("in"));
+    showSoundToggle();
+    armSoundResume();
   } else {
     document.body.classList.add("is-locked");
     runBreath({ onDone: enterSite });
   }
-  $("#enterBtn").addEventListener("click", enterSite);
+  $("#enterBtn").addEventListener("click", () => enterSite(false));
+  $("#enterSound")?.addEventListener("click", () => enterSite(true));
 
   // The small orb lets visitors take another breath at any time.
   const breathDot = $("#breathDot");
   breathDot.addEventListener("click", () => {
     $(".threshold__lead", threshold).innerHTML = "Pause.<br /><em>One breath, just for you.</em>";
     $("#enterBtn").textContent = "Return";
+    const es = $("#enterSound");
+    if (es) es.hidden = !!(Sound && Sound.isOn());
+    if (es) es.lastChild.textContent = " Return with sound";
+    const hint = $(".threshold__hint");
+    if (hint) hint.hidden = true;
     threshold.classList.remove("is-gone");
     threshold.setAttribute("aria-hidden", "false");
+    if (Sound) Sound.bowl();
     runBreath({ onDone: enterSite });
   });
 
@@ -142,7 +201,21 @@
     nav.classList.toggle("on-dark", isDarkAt(36));
     breathDot.classList.toggle("is-visible", y > vh * 0.6);
     breathDot.classList.toggle("on-dark", isDarkAt(vh - 30));
+    soundToggle.classList.toggle("on-dark", isDarkAt(vh - 30));
+    updateScene();
     ticking = false;
+  }
+
+  /* the soundscape follows the day: river by morning, aarti bells by night */
+  const circleSec = $("#circle");
+  function updateScene() {
+    if (!Sound || !Sound.isOn()) return;
+    const vh = window.innerHeight;
+    const nightness = Math.min(1, Math.max(0, (vh - circleSec.getBoundingClientRect().top) / vh));
+    const heroLeft = Math.max(0, 1 - window.scrollY / vh);
+    const bandR = band ? band.getBoundingClientRect() : null;
+    const bandIn = bandR && bandR.top < vh && bandR.bottom > 0 ? 0.8 : 0;
+    Sound.setScene({ river: Math.max(0.35, heroLeft, bandIn) * (1 - nightness * 0.6), nightness });
   }
   window.addEventListener("scroll", () => { if (!ticking) { requestAnimationFrame(onScroll); ticking = true; } }, { passive: true });
   onScroll();
@@ -432,6 +505,7 @@
     }
     form.hidden = true;
     offered.hidden = false;
+    if (Sound) Sound.bell();
     offered.focus({ preventScroll: true });
     offered.scrollIntoView({ behavior: "smooth", block: "center" });
   }

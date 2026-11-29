@@ -11,6 +11,7 @@ index.html        page content
 css/style.css     all styling
 js/config.js      ← the settings you edit (email, form, seats, season)
 js/main.js        interactions
+js/sound.js       ambient soundscape (tanpura, river, bowls, aarti bells), generated live, no audio files
 assets/           favicon; put founder photos here
 ```
 
@@ -22,6 +23,10 @@ assets/           favicon; put founder photos here
 4. **Add founder photos** as `assets/smriti.jpg` and `assets/mahie.jpg` (portrait orientation, about 1000×1250 px). Until they exist, an arch with each name in Devanagari is shown.
 5. **Photography.** The hero and the Ganga photo band use two openly licensed photos from Wikimedia Commons: Kaustubh Nayyar (CC BY-SA 4.0) and McKay Savage (CC BY 2.0). These licences require the credit line in the footer, so keep it. If you replace them with your own photos (same file names in `assets/`, in 1200/2400 px versions), you can remove the credit.
 6. **Review the founder bios and quotes** in `index.html` (search for `founder__body`). They are drafts.
+
+## Ambient sound
+
+Browsers don't allow sound before a visitor interacts, so the entry screen offers **Enter with sound** or **Enter in silence**. A **Sound** toggle in the bottom-right corner turns it on or off at any time, and the site remembers the choice. To change the pitch, volume or pace, edit the constants at the top of `js/sound.js` (`SA`, `MASTER_LEVEL`, `GAP`).
 
 ## Preview locally
 

@@ -30,7 +30,7 @@ Browsers don't allow sound before a visitor interacts, so the entry screen offer
 
 ## Updating the site
 
-`index.html` loads the CSS and JS with a version tag (`style.css?v=4`, `main.js?v=4` …). **Whenever you change a CSS or JS file, raise that number** (e.g. to `?v=5`) on all four links. Otherwise visitors' browsers may keep using the old cached files, and new features will look broken or not respond.
+`index.html` loads the CSS and JS with a version tag (`style.css?v=5`, `main.js?v=5` …). **Whenever you change a CSS or JS file, raise that number** (e.g. to `?v=5`) on all four links. Otherwise visitors' browsers may keep using the old cached files, and new features will look broken or not respond.
 
 ## Preview locally
 

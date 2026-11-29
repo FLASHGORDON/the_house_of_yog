@@ -160,7 +160,7 @@
 
   /* singing bowl: inharmonic partials with a slow beating shimmer */
   function bowl(t, f, vol) {
-    const parts = [[1, 1, 16], [2.71, 0.45, 10], [5.12, 0.2, 6], [8.21, 0.08, 3.5]];
+    const parts = [[1, 1, 16], [2.71, 0.3, 10], [5.12, 0.1, 6], [8.21, 0.03, 3.5]];
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const dest = pan || bellBus;
     if (pan) { pan.pan.value = rnd(-0.5, 0.5); pan.connect(bellBus); }
@@ -171,7 +171,7 @@
         o.type = "sine";
         o.frequency.value = f * ratio * det;
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * amp * 0.5), t + 0.012);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * amp * 0.5), t + 0.09); // a soft swell, not a sharp strike
         g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
         o.connect(g).connect(dest);
         o.start(t);
@@ -211,9 +211,9 @@
     if (nextBowl < ahead) {
       const t = Math.max(now, nextBowl);
       const f = BOWL_ROOT * pick(BOWL_RATIOS);
-      bowl(t, f, rnd(0.11, 0.16));
+      bowl(t, f, rnd(0.035, 0.05));
       // now and then a second, softer bowl answers the first
-      if (Math.random() < 0.35) bowl(t + rnd(3, 5.5), BOWL_ROOT * pick(BOWL_RATIOS), rnd(0.06, 0.1));
+      if (Math.random() < 0.35) bowl(t + rnd(3, 5.5), BOWL_ROOT * pick(BOWL_RATIOS), rnd(0.02, 0.03));
       nextBowl = now + rnd(...BOWL_EVERY);
     }
 
@@ -266,7 +266,7 @@
       ramp(waveScene.gain, 0.55 + 0.45 * river, 1.2);
       ramp(foamScene.gain, 0.5 + 0.5 * river, 1.2);
     },
-    bowl() { if (on) bowl(ctx.currentTime + 0.02, BOWL_ROOT * 2, 0.16); },
+    bowl() { if (on) bowl(ctx.currentTime + 0.02, BOWL_ROOT * 2, 0.05); },
     bell() { if (on) [0, 0.4, 0.8].forEach((d) => templeBell(ctx.currentTime + d, 0.07)); },
   };
   window.HOYSound = api;

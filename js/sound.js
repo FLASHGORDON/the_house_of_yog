@@ -4,25 +4,25 @@
  * Everything here is synthesised live with the Web Audio API.
  * No audio files are needed, and the sound never loops or repeats.
  *
- *   • Tanpura drone  (Pa · Sa · Sa · low Sa), with the "jawari" shimmer
- *   • The Ganga      (soft brown-noise river with slow swells)
- *   • Singing bowls  (struck every so often)
- *   • Aarti bells    (fade in as the visitor scrolls into the night sections)
+ *   • Waves          (slow swells that rise, break and wash back)
+ *   • Singing bowls  (struck every so often, in a calm pentatonic set)
+ *   • Temple bells   (rare by day, more often in the night/aarti sections)
  */
 (() => {
   "use strict";
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { window.HOYSound = null; return; }
 
-  const SA = 138.59;                         // C#3, a traditional tanpura tonic
-  const PATTERN = [SA * 0.75, SA, SA, SA * 0.5];
-  const GAP = 1.3;                           // seconds between plucks
-  const MASTER_LEVEL = 0.85;
+  const BOWL_ROOT = 196;                      // G3: the lowest bowl
+  const BOWL_RATIOS = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2]; // a soft major pentatonic
+  const MASTER_LEVEL = 1.3;
+  const BOWL_EVERY = [10, 18];                // seconds between bowls (random within)
+  const BELL_EVERY_DAY = [28, 50];            // seconds between bells in daytime sections
 
-  let ctx, master, reverbSend, tanpuraBus, bellBus, riverGain, sparkleGain;
-  let warmWave, brightWave;
+  let ctx, master, reverbSend, bellBus, waveScene, foamScene;
+  let waveGain, waveFilter, foamGain;
   let built = false, on = false, timer = null;
-  let nextPluck = 0, pluckIdx = 0, nextBowl = 0, nextBell = 0;
+  let nextWave = 0, nextBowl = 0, nextBell = 0;
   let night = 0;
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -39,8 +39,7 @@
         if (brown) { last = (last + 0.02 * white) / 1.02; d[i] = last * 3.5; }
         else d[i] = white;
       }
-      // crossfade the ends so the loop is seamless
-      const fade = Math.floor(ctx.sampleRate * 0.5);
+      const fade = Math.floor(ctx.sampleRate * 0.5); // seamless loop
       for (let i = 0; i < fade; i++) {
         const k = i / fade;
         d[i] = d[i] * k + d[len - fade + i] * (1 - k);
@@ -59,13 +58,25 @@
     return buf;
   }
 
-  function lfo(freq, depth, target) {
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.frequency.value = freq;
-    g.gain.value = depth;
-    o.connect(g).connect(target);
-    o.start();
+  /* iPhone/iPad: Web Audio is muted by the silent switch unless the page
+     declares itself as media playback. Must run inside the click. */
+  let unlocked = false;
+  function unlockIOS() {
+    if (unlocked) return;
+    unlocked = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* ignore */ }
+    try {
+      // a tiny silent looping <audio> switches older iOS into playback mode
+      const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, "data"); v.setUint32(40, n * 2, true);
+      const el = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+      el.loop = true; el.setAttribute("playsinline", ""); el.volume = 0.01;
+      const pr = el.play(); if (pr && pr.catch) pr.catch(() => {});
+    } catch { /* ignore */ }
   }
 
   function build() {
@@ -77,62 +88,41 @@
     comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.05; comp.release.value = 0.4;
     master.connect(comp).connect(ctx.destination);
 
-    // a long, soft hall, like a stone ghat at dawn
+    // long, soft space for the bowls and bells to bloom into
     const reverb = ctx.createConvolver();
-    reverb.buffer = impulse(5.5, 2.8);
-    const wet = ctx.createGain(); wet.gain.value = 0.6;
+    reverb.buffer = impulse(6, 2.6);
+    const wet = ctx.createGain(); wet.gain.value = 0.65;
     reverb.connect(wet).connect(master);
     reverbSend = reverb;
 
-    // tanpura
-    tanpuraBus = ctx.createGain();
-    tanpuraBus.gain.value = 0.3;
-    const soften = ctx.createBiquadFilter();
-    soften.type = "lowpass"; soften.frequency.value = 3200; soften.Q.value = 0.3;
-    tanpuraBus.connect(soften);
-    soften.connect(master);
-    const tSend = ctx.createGain(); tSend.gain.value = 0.55;
-    soften.connect(tSend).connect(reverbSend);
-
-    const N = 28;
-    const real = new Float32Array(N), warm = new Float32Array(N), bright = new Float32Array(N);
-    for (let k = 1; k < N; k++) {
-      warm[k] = 1 / Math.pow(k, 1.15);
-      bright[k] = Math.exp(-((k - 11) ** 2) / 22) * (k % 2 ? 1 : 0.7);
-    }
-    warmWave = ctx.createPeriodicWave(real, warm);
-    brightWave = ctx.createPeriodicWave(real, bright);
-
-    // bells and bowls
     bellBus = ctx.createGain();
-    bellBus.gain.value = 1;
     bellBus.connect(master);
     const bSend = ctx.createGain(); bSend.gain.value = 0.9;
     bellBus.connect(bSend).connect(reverbSend);
 
-    // the river: low, rounded water
-    const river = ctx.createBufferSource();
-    river.buffer = noiseBuffer(8, true);
-    river.loop = true;
-    const rLow = ctx.createBiquadFilter(); rLow.type = "lowpass"; rLow.frequency.value = 520;
-    const rHigh = ctx.createBiquadFilter(); rHigh.type = "highpass"; rHigh.frequency.value = 70;
-    const swell = ctx.createGain(); swell.gain.value = 0.8;
-    lfo(0.06, 0.22, swell.gain);
-    lfo(0.017, 160, rLow.frequency);
-    riverGain = ctx.createGain(); riverGain.gain.value = 0.16;
-    river.connect(rHigh).connect(rLow).connect(swell).connect(riverGain).connect(master);
-    river.start();
+    // waves: deep rolling body …
+    const body = ctx.createBufferSource();
+    body.buffer = noiseBuffer(9, true);
+    body.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 50;
+    waveFilter = ctx.createBiquadFilter(); waveFilter.type = "lowpass"; waveFilter.frequency.value = 320; waveFilter.Q.value = 0.4;
+    waveGain = ctx.createGain(); waveGain.gain.value = 0.05;
+    waveScene = ctx.createGain(); waveScene.gain.value = 1;
+    body.connect(hp).connect(waveFilter).connect(waveGain).connect(waveScene).connect(master);
+    const waveSend = ctx.createGain(); waveSend.gain.value = 0.15;
+    waveScene.connect(waveSend).connect(reverbSend);
+    body.start();
 
-    // the river: light glinting over stones
-    const spark = ctx.createBufferSource();
-    spark.buffer = noiseBuffer(6, false);
-    spark.loop = true;
-    const sBand = ctx.createBiquadFilter(); sBand.type = "bandpass"; sBand.frequency.value = 2600; sBand.Q.value = 0.8;
-    const sMod = ctx.createGain(); sMod.gain.value = 0.5;
-    lfo(0.11, 0.45, sMod.gain);
-    sparkleGain = ctx.createGain(); sparkleGain.gain.value = 0.012;
-    spark.connect(sBand).connect(sMod).connect(sparkleGain).connect(master);
-    spark.start();
+    // … and the foamy hiss as each wave washes over the sand
+    const foam = ctx.createBufferSource();
+    foam.buffer = noiseBuffer(7, false);
+    foam.loop = true;
+    const fBand = ctx.createBiquadFilter(); fBand.type = "bandpass"; fBand.frequency.value = 2400; fBand.Q.value = 0.5;
+    const fLow = ctx.createBiquadFilter(); fLow.type = "lowpass"; fLow.frequency.value = 6000;
+    foamGain = ctx.createGain(); foamGain.gain.value = 0.001;
+    foamScene = ctx.createGain(); foamScene.gain.value = 1;
+    foam.connect(fBand).connect(fLow).connect(foamGain).connect(foamScene).connect(master);
+    foam.start();
 
     document.addEventListener("visibilitychange", () => {
       if (!on) return;
@@ -142,35 +132,35 @@
     built = true;
   }
 
-  /* one tanpura string: a warm body, then the jawari shimmer blooming out of it */
-  function pluck(t, f) {
-    const out = ctx.createGain();
-    out.gain.value = 1;
-    out.connect(tanpuraBus);
-    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (pan) { pan.pan.value = rnd(-0.25, 0.25); out.disconnect(); out.connect(pan).connect(tanpuraBus); }
+  /* one wave: swell → break → wash back. Returns its length in seconds. */
+  function wave(t) {
+    const len = rnd(8, 13);
+    const crest = t + len * rnd(0.38, 0.48);
+    const peak = rnd(0.16, 0.26);
+    const g = waveGain.gain, f = waveFilter.frequency, h = foamGain.gain;
 
-    const voice = (wave, freq, peak, attack, hold, decay) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.setPeriodicWave(wave);
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(peak, t + attack);
-      g.gain.setTargetAtTime(peak * 0.7, t + attack, hold);
-      g.gain.setTargetAtTime(0.0001, t + attack + hold, decay);
-      o.connect(g).connect(out);
-      o.start(t);
-      o.stop(t + attack + hold + decay * 6);
-    };
-    voice(warmWave, f, 0.5, 0.015, 0.4, 1.4);
-    voice(warmWave, f * 1.0011, 0.22, 0.02, 0.4, 1.5);
-    voice(brightWave, f, 0.16, 0.55, 0.8, 1.1);
+    g.setValueAtTime(0.05, t);
+    g.linearRampToValueAtTime(peak, crest);
+    g.linearRampToValueAtTime(peak * 0.55, crest + len * 0.18);
+    g.linearRampToValueAtTime(0.05, t + len);
+
+    f.setValueAtTime(300, t);
+    f.linearRampToValueAtTime(rnd(1100, 1600), crest);
+    f.linearRampToValueAtTime(420, crest + len * 0.3);
+    f.linearRampToValueAtTime(300, t + len);
+
+    const foamPeak = peak * rnd(0.12, 0.2);
+    h.setValueAtTime(0.001, t);
+    h.linearRampToValueAtTime(0.002, crest - 0.6);
+    h.linearRampToValueAtTime(foamPeak, crest + 0.5);
+    h.linearRampToValueAtTime(foamPeak * 0.35, crest + len * 0.25);
+    h.linearRampToValueAtTime(0.001, t + len);
+    return len;
   }
 
   /* singing bowl: inharmonic partials with a slow beating shimmer */
   function bowl(t, f, vol) {
-    const parts = [[1, 1, 13], [2.71, 0.45, 9], [5.12, 0.2, 5.5], [8.21, 0.08, 3.2]];
+    const parts = [[1, 1, 16], [2.71, 0.45, 10], [5.12, 0.2, 6], [8.21, 0.08, 3.5]];
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const dest = pan || bellBus;
     if (pan) { pan.pan.value = rnd(-0.5, 0.5); pan.connect(bellBus); }
@@ -193,7 +183,7 @@
   /* small brass temple bell, as rung during Ganga Aarti */
   function templeBell(t, vol) {
     const f = pick([880, 932, 988]);
-    const parts = [[1, 1, 3.2], [2.4, 0.5, 2.2], [3.9, 0.35, 1.4], [5.4, 0.2, 0.9], [6.8, 0.12, 0.6]];
+    const parts = [[1, 1, 3.4], [2.4, 0.5, 2.3], [3.9, 0.35, 1.5], [5.4, 0.2, 0.9], [6.8, 0.12, 0.6]];
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const dest = pan || bellBus;
     if (pan) { pan.pan.value = rnd(-0.7, 0.7); pan.connect(bellBus); }
@@ -213,22 +203,26 @@
 
   function schedule() {
     const now = ctx.currentTime;
-    if (nextPluck < now - 1) nextPluck = now + 0.1; // after the tab was hidden
+    if (nextWave < now - 1) nextWave = now + 0.1; // after the tab was hidden
     const ahead = now + 0.5;
-    while (nextPluck < ahead) {
-      pluck(nextPluck, PATTERN[pluckIdx % 4]);
-      nextPluck += pluckIdx % 4 === 3 ? GAP + 1.0 : GAP + rnd(-0.03, 0.03);
-      pluckIdx++;
-    }
+
+    while (nextWave < ahead) nextWave += wave(nextWave);
+
     if (nextBowl < ahead) {
-      bowl(Math.max(now, nextBowl), pick([SA * 2, SA * 3, SA * 1.5]), 0.11);
-      nextBowl = now + rnd(22, 40);
+      const t = Math.max(now, nextBowl);
+      const f = BOWL_ROOT * pick(BOWL_RATIOS);
+      bowl(t, f, rnd(0.11, 0.16));
+      // now and then a second, softer bowl answers the first
+      if (Math.random() < 0.35) bowl(t + rnd(3, 5.5), BOWL_ROOT * pick(BOWL_RATIOS), rnd(0.06, 0.1));
+      nextBowl = now + rnd(...BOWL_EVERY);
     }
-    if (night > 0.25 && nextBell < ahead) {
-      // bells come in little clusters, like a priest's hand bell
-      const n = Math.random() < 0.5 ? 1 : 3;
-      for (let i = 0; i < n; i++) templeBell(Math.max(now, nextBell) + i * rnd(0.32, 0.45), 0.05 * night);
-      nextBell = now + rnd(6, 12) / night;
+
+    if (nextBell < ahead) {
+      const t = Math.max(now, nextBell);
+      const vol = 0.025 + 0.035 * night;
+      const n = night > 0.4 && Math.random() < 0.6 ? 3 : 1; // aarti: little clusters of bells
+      for (let i = 0; i < n; i++) templeBell(t + i * rnd(0.32, 0.45), vol);
+      nextBell = night > 0.25 ? now + rnd(7, 13) / night : now + rnd(...BELL_EVERY_DAY);
     }
   }
 
@@ -242,14 +236,15 @@
   const api = {
     isOn: () => on,
     start() {
+      unlockIOS();
       if (!built) build();
-      ctx.resume();
+      const r = ctx.resume(); if (r && r.catch) r.catch(() => {});
       if (on) return;
       on = true;
       const now = ctx.currentTime;
-      nextPluck = now + 0.6;
+      nextWave = now + 0.2;
       nextBowl = now + 0.05;    // a single bowl to welcome the visitor
-      nextBell = now + 4;
+      nextBell = now + rnd(8, 14);
       ramp(master.gain, MASTER_LEVEL, 4);
       clearInterval(timer);
       timer = setInterval(schedule, 150);
@@ -262,14 +257,16 @@
       setTimeout(() => { if (!on) { clearInterval(timer); ctx.suspend(); } }, 1800);
     },
     toggle() { on ? api.stop() : api.start(); return on; },
-    /* 0 = morning on the river, 1 = night at the aarti */
+    /* river: 0–1 how present the waves are · nightness: 0 = morning, 1 = night at the aarti */
     setScene({ river = 1, nightness = 0 } = {}) {
       if (!built) return;
+      const wasDay = night <= 0.25;
       night = nightness;
-      ramp(riverGain.gain, 0.06 + 0.12 * river, 1.2);
-      ramp(sparkleGain.gain, 0.004 + 0.01 * river, 1.2);
+      if (wasDay && night > 0.25) nextBell = Math.min(nextBell, ctx.currentTime + 2);
+      ramp(waveScene.gain, 0.55 + 0.45 * river, 1.2);
+      ramp(foamScene.gain, 0.5 + 0.5 * river, 1.2);
     },
-    bowl() { if (on) bowl(ctx.currentTime + 0.02, SA * 2, 0.16); },
+    bowl() { if (on) bowl(ctx.currentTime + 0.02, BOWL_ROOT * 2, 0.16); },
     bell() { if (on) [0, 0.4, 0.8].forEach((d) => templeBell(ctx.currentTime + d, 0.07)); },
   };
   window.HOYSound = api;

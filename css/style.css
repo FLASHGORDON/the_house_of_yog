@@ -718,13 +718,14 @@ p { margin: 0; }
 .threshold__choices { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 1.4rem; }
 .threshold__choices .threshold__skip { margin-top: 0; }
 .threshold__sound {
-  display: inline-flex; align-items: center; gap: 0.8rem;
-  background: var(--ink); color: var(--ivory); border: 1px solid var(--ink); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.7rem;
+  background: none; border: 1px solid var(--line); color: var(--ink-soft); cursor: pointer;
   font: 400 0.72rem/1 var(--sans); letter-spacing: 0.3em; text-transform: uppercase;
   padding: 0.9rem 1.6rem; border-radius: 99px; transition: all 0.4s;
 }
-.threshold__sound:hover { background: var(--clay); border-color: var(--clay); box-shadow: 0 10px 30px -12px rgba(143, 90, 60, 0.7); }
-.threshold__wave { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.threshold__sound:hover { background: var(--ink); color: var(--ivory); border-color: var(--ink); }
+.threshold__wave { display: inline-flex; align-items: center; gap: 2px; height: 11px; color: var(--clay); transition: color 0.4s; }
+.threshold__sound:hover .threshold__wave { color: var(--marigold); }
 .threshold__wave i { width: 2px; height: 100%; background: currentColor; border-radius: 1px; animation: eq 1.6s ease-in-out infinite; transform-origin: center; }
 .threshold__wave i:nth-child(2) { animation-delay: -0.3s; }
 .threshold__wave i:nth-child(3) { animation-delay: -0.9s; }

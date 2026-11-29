@@ -11,7 +11,7 @@ index.html        page content
 css/style.css     all styling
 js/config.js      ← the settings you edit (email, form, seats, season)
 js/main.js        interactions
-js/sound.js       ambient soundscape (tanpura, river, bowls, aarti bells), generated live, no audio files
+js/sound.js       ambient soundscape (waves, singing bowls, temple bells), generated live, no audio files
 assets/           favicon; put founder photos here
 ```
 
@@ -26,7 +26,11 @@ assets/           favicon; put founder photos here
 
 ## Ambient sound
 
-Browsers don't allow sound before a visitor interacts, so the entry screen offers **Enter with sound** or **Enter in silence**. A **Sound** toggle in the bottom-right corner turns it on or off at any time, and the site remembers the choice. To change the pitch, volume or pace, edit the constants at the top of `js/sound.js` (`SA`, `MASTER_LEVEL`, `GAP`).
+Browsers don't allow sound before a visitor interacts, so the entry screen offers **Enter with sound** or **Enter in silence**. A **Sound** toggle in the bottom-right corner turns it on or off at any time, and the site remembers the choice. To change the pitch, volume or pace, edit the constants at the top of `js/sound.js` (`BOWL_ROOT`, `MASTER_LEVEL`, `BOWL_EVERY`, `BELL_EVERY_DAY`).
+
+## Updating the site
+
+`index.html` loads the CSS and JS with a version tag (`style.css?v=4`, `main.js?v=4` …). **Whenever you change a CSS or JS file, raise that number** (e.g. to `?v=5`) on all four links. Otherwise visitors' browsers may keep using the old cached files, and new features will look broken or not respond.
 
 ## Preview locally
 

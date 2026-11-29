@@ -53,9 +53,14 @@
   }
   function startSound() {
     if (!Sound) return;
-    Sound.start();
-    prefs.set("on");
-    updateScene();
+    try {
+      Sound.start();
+      prefs.set("on");
+      updateScene();
+    } catch (err) {
+      // never let audio trouble stop someone from entering the site
+      console.warn("Ambient sound could not start:", err);
+    }
     reflectSound();
   }
   function stopSound() {
@@ -206,7 +211,7 @@
     ticking = false;
   }
 
-  /* the soundscape follows the day: river by morning, aarti bells by night */
+  /* the soundscape follows the day: fuller waves by morning, aarti bells by night */
   const circleSec = $("#circle");
   function updateScene() {
     if (!Sound || !Sound.isOn()) return;
